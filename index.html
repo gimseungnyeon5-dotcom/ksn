@@ -1,0 +1,894 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>동적 평형 시뮬레이션 - Kakao Chemistry Lab</title>
+    <meta name="description" content="카카오 디자인 시스템을 적용한 화학 동적 평형 학습 시뮬레이터">
+    <style>
+        :root {
+            /* Kakao Design System Colors */
+            --kakao-primary: #fee500;
+            --kakao-marketing: #fae100;
+            --kakao-base: #1e1e1e;
+            --kakao-canvas: #ffffff;
+            --kakao-bg-gray: #f0f0f0;
+            --kakao-border: #e5e5e5;
+            
+            /* Semantic Colors */
+            --kakao-error: #e02000;
+            --kakao-success: #47b881;
+            --kakao-link: #2196f3;
+            
+            /* Neutrals */
+            --text-primary: #222222;
+            --text-standard: #333333;
+            --text-secondary: #666666;
+            --text-muted: #808080;
+            --text-light: #999999;
+            --text-lightest: #bbbbbb;
+            --surface-elevated: #f8f8f8;
+            
+            /* Typography & Layout Spacing */
+            --font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", Roboto, "Noto Sans KR", "Malgun Gothic", sans-serif;
+            --radius-std: 12px;
+            --radius-avatar: 12px;
+            --shadow-subtle: 0px 2px 6px rgba(0,0,0,0.08);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: var(--font-family);
+            -webkit-font-smoothing: antialiased;
+        }
+
+        body {
+            background-color: #b2c7da; /* KakaoTalk Classic Chatroom Background */
+            color: var(--text-standard);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* Kakao Header */
+        header {
+            background-color: var(--kakao-canvas);
+            border-bottom: 1px solid var(--kakao-border);
+            padding: 12px 16px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            position: sticky;
+            top: 0;
+            z-index: 50;
+        }
+
+        .brand-container {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .brand-logo {
+            width: 28px;
+            height: 28px;
+            background-color: var(--kakao-primary);
+            border-radius: 9px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-weight: 900;
+            font-size: 14px;
+            color: var(--kakao-base);
+        }
+
+        h1 {
+            font-size: 16px;
+            font-weight: 700;
+            color: var(--text-primary);
+        }
+
+        .header-meta {
+            font-size: 12px;
+            color: var(--text-secondary);
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .verified-dot {
+            width: 6px;
+            height: 6px;
+            background-color: var(--kakao-success);
+            border-radius: 50%;
+        }
+
+        /* Main Workspace Layout */
+        main {
+            flex: 1;
+            display: grid;
+            grid-template-columns: 1fr 380px;
+            max-width: 1400px;
+            width: 100%;
+            margin: 0 auto;
+            background-color: transparent;
+        }
+
+        /* Left Column: Simulation & Chart */
+        .simulation-view {
+            padding: 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+
+        /* Common Card Component */
+        .k-card {
+            background-color: var(--kakao-canvas);
+            border-radius: var(--radius-std);
+            border: 1px solid var(--kakao-border);
+            padding: 16px;
+            box-shadow: var(--shadow-subtle);
+        }
+
+        /* 2-Column Tank Setup */
+        .tank-area {
+            display: grid;
+            grid-template-columns: 1fr auto 1fr;
+            align-items: center;
+            gap: 16px;
+            background-color: #fafafa;
+            border-radius: 12px;
+            padding: 24px 16px;
+        }
+
+        .tank-column {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .tank-title {
+            font-size: 14px;
+            font-weight: 700;
+            color: var(--text-primary);
+            margin-bottom: 12px;
+        }
+
+        .tank-box {
+            width: 100%;
+            max-width: 180px;
+            height: 180px;
+            border: 3px solid var(--kakao-border);
+            border-top: none;
+            border-radius: 0 0 12px 12px;
+            background-color: var(--kakao-canvas);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .water-fill {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            transition: height 0.1s linear;
+        }
+
+        .water-fill.reactant {
+            background: linear-gradient(to top, #cbe3f7, #98c7ee);
+            border-top: 2px solid #5a9ed7;
+        }
+
+        .water-fill.product {
+            background: linear-gradient(to top, #ffeaa7, #ffe066);
+            border-top: 2px solid #f5b041;
+        }
+
+        .water-text {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 14px;
+            font-weight: 700;
+            color: var(--text-primary);
+            z-index: 10;
+        }
+
+        /* Pipe Connector */
+        .pipe-connector {
+            display: flex;
+            flex-direction: column;
+            gap: 24px;
+            align-items: center;
+            width: 100px;
+        }
+
+        .flow-pipe {
+            width: 100%;
+            height: 16px;
+            background-color: var(--kakao-bg-gray);
+            border: 1px solid var(--kakao-border);
+            position: relative;
+            overflow: hidden;
+            border-radius: 8px;
+        }
+
+        .flow-dots {
+            position: absolute;
+            height: 100%;
+            width: 24px;
+            background-color: var(--kakao-marketing);
+            border-radius: 4px;
+            animation: move-right 1.2s infinite linear;
+        }
+
+        .flow-pipe.reverse .flow-dots {
+            background-color: var(--text-secondary);
+            animation: move-left 1.2s infinite linear;
+        }
+
+        @keyframes move-right {
+            0% { left: -30px; }
+            100% { left: 110px; }
+        }
+
+        @keyframes move-left {
+            0% { right: -30px; }
+            100% { right: 110px; }
+        }
+
+        .flow-label {
+            font-size: 11px;
+            color: var(--text-secondary);
+            margin-top: 4px;
+            font-weight: 600;
+        }
+
+        /* Sliders Panel */
+        .control-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 16px;
+        }
+
+        .control-block {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .control-title {
+            font-size: 13px;
+            font-weight: 700;
+            color: var(--text-primary);
+            display: flex;
+            justify-content: space-between;
+        }
+
+        input[type="range"] {
+            -webkit-appearance: none;
+            width: 100%;
+            height: 4px;
+            background-color: var(--kakao-border);
+            border-radius: 2px;
+            outline: none;
+        }
+
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 16px;
+            height: 16px;
+            background-color: var(--kakao-base);
+            border-radius: 50%;
+            cursor: pointer;
+            border: 2px solid var(--kakao-canvas);
+            box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+        }
+
+        input[type="range"].yellow-slider::-webkit-slider-thumb {
+            background-color: var(--kakao-marketing);
+        }
+
+        .control-description {
+            font-size: 11px;
+            color: var(--text-muted);
+            line-height: 1.4;
+        }
+
+        /* Action Buttons */
+        .actions-row {
+            display: flex;
+            gap: 12px;
+            margin-top: 8px;
+        }
+
+        .btn-kakao-primary {
+            flex: 1;
+            background-color: var(--kakao-primary);
+            color: var(--kakao-base);
+            border: none;
+            border-radius: var(--radius-std);
+            padding: 12px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            text-align: center;
+        }
+
+        .btn-kakao-primary:hover {
+            background-color: var(--kakao-marketing);
+        }
+
+        .btn-kakao-outline {
+            flex: 1;
+            background-color: transparent;
+            color: var(--text-standard);
+            border: 1px solid var(--kakao-border);
+            border-radius: var(--radius-std);
+            padding: 12px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            text-align: center;
+        }
+
+        .btn-kakao-outline:hover {
+            background-color: var(--surface-elevated);
+        }
+
+        /* Chart Area */
+        .chart-box {
+            height: 160px;
+            position: relative;
+        }
+
+        canvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+
+        /* Right Column: Chatroom Dashboard */
+        .chatroom-view {
+            background-color: #b2c7da;
+            border-left: 1px solid var(--kakao-border);
+            display: flex;
+            flex-direction: column;
+            height: calc(100vh - 53px);
+            position: sticky;
+            top: 53px;
+        }
+
+        .chat-messages {
+            flex: 1;
+            padding: 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            overflow-y: auto;
+        }
+
+        /* Message Bubble Styles matching DESIGN.md */
+        .chat-bubble-group {
+            display: flex;
+            gap: 8px;
+            align-items: flex-start;
+        }
+
+        .chat-avatar {
+            width: 40px;
+            height: 40px;
+            background-color: var(--kakao-primary);
+            border-radius: var(--radius-avatar);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 16px;
+            font-weight: bold;
+            color: var(--kakao-base);
+            flex-shrink: 0;
+        }
+
+        .chat-bubble-content {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            max-width: 80%;
+        }
+
+        .sender-name {
+            font-size: 12px;
+            color: var(--text-secondary);
+            font-weight: 600;
+        }
+
+        .bubble-other {
+            background-color: var(--kakao-canvas);
+            color: var(--text-standard);
+            border: 1px solid var(--kakao-border);
+            border-radius: 4px 18px 18px 18px;
+            padding: 8px 12px;
+            font-size: 14px;
+            line-height: 1.45;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+        }
+
+        .bubble-mine-wrapper {
+            display: flex;
+            justify-content: flex-end;
+            width: 100%;
+        }
+
+        .bubble-mine {
+            background-color: var(--kakao-primary);
+            color: var(--text-standard);
+            border-radius: 18px 4px 18px 18px;
+            padding: 8px 12px;
+            font-size: 14px;
+            line-height: 1.45;
+            max-width: 80%;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+        }
+
+        .bubble-system {
+            background-color: rgba(0, 0, 0, 0.08);
+            color: var(--text-light);
+            border-radius: 9999px;
+            padding: 4px 12px;
+            font-size: 11px;
+            text-align: center;
+            align-self: center;
+            max-width: 90%;
+        }
+
+        /* Notification Alert style */
+        .notification-card {
+            background-color: var(--kakao-canvas);
+            border-radius: 12px;
+            border: 1px solid var(--kakao-border);
+            padding: 16px;
+            margin-top: 12px;
+        }
+
+        .notification-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 8px;
+            font-size: 12px;
+            font-weight: bold;
+            color: var(--kakao-error);
+        }
+
+        .progress-outline {
+            height: 6px;
+            background-color: var(--kakao-bg-gray);
+            border-radius: 3px;
+            overflow: hidden;
+            margin-top: 8px;
+        }
+
+        .progress-fill {
+            height: 100%;
+            width: 0%;
+            background-color: var(--kakao-success);
+            transition: width 0.1s linear;
+        }
+
+        /* Success Dialog */
+        .dialog-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            background-color: rgba(0,0,0,0.4);
+            z-index: 100;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.25s ease;
+        }
+
+        .dialog-overlay.active {
+            opacity: 1;
+            pointer-events: auto;
+        }
+
+        .dialog-box {
+            background-color: var(--kakao-canvas);
+            border-radius: 16px;
+            padding: 24px;
+            max-width: 400px;
+            width: 90%;
+            text-align: center;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.12);
+        }
+
+        .dialog-title {
+            font-size: 18px;
+            font-weight: 700;
+            color: var(--text-primary);
+            margin-bottom: 12px;
+        }
+
+        .dialog-body {
+            font-size: 14px;
+            color: var(--text-secondary);
+            line-height: 1.5;
+            margin-bottom: 20px;
+        }
+
+        /* Responsive */
+        @media (max-width: 900px) {
+            main {
+                grid-template-columns: 1fr;
+            }
+            .chatroom-view {
+                height: auto;
+                position: relative;
+                top: 0;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <div class="brand-container">
+            <div class="brand-logo">C</div>
+            <h1>화학 동적 평형 실험실</h1>
+        </div>
+        <div class="header-meta">
+            <div class="verified-dot"></div>
+            <span>Kakao Education Labs</span>
+        </div>
+    </header>
+
+    <main>
+        <!-- Simulation & Graphics Section -->
+        <div class="simulation-view">
+            <!-- 수조 시뮬레이션 -->
+            <div class="k-card">
+                <div class="tank-area">
+                    <div class="tank-column">
+                        <div class="tank-title">반응물 수조 A</div>
+                        <div class="tank-box">
+                            <div class="water-fill reactant" id="water-a" style="height: 80%;"></div>
+                            <div class="water-text" id="text-a">80%</div>
+                        </div>
+                    </div>
+
+                    <div class="pipe-connector">
+                        <div>
+                            <div class="flow-pipe">
+                                <div class="flow-dots" id="dot-forward"></div>
+                            </div>
+                            <center><div class="flow-label">정반응: <span id="rate-f">0.0</span>L/s</div></center>
+                        </div>
+                        <div>
+                            <div class="flow-pipe reverse">
+                                <div class="flow-dots" id="dot-reverse"></div>
+                            </div>
+                            <center><div class="flow-label">역반응: <span id="rate-r">0.0</span>L/s</div></center>
+                        </div>
+                    </div>
+
+                    <div class="tank-column">
+                        <div class="tank-title">생성물 수조 B</div>
+                        <div class="tank-box">
+                            <div class="water-fill product" id="water-b" style="height: 20%;"></div>
+                            <div class="water-text" id="text-b">20%</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 슬라이더 및 조정 보드 -->
+            <div class="k-card control-grid">
+                <div class="control-block">
+                    <div class="control-title">
+                        <span>정반응 유량 계수</span>
+                        <span id="label-slider-f">50%</span>
+                    </div>
+                    <input type="range" id="slider-f" class="yellow-slider" min="0" max="100" value="50">
+                    <div class="control-description">A에서 B로 물을 내보내는 밸브의 직경을 변경하여 정반응 유입 속도를 조절합니다.</div>
+                </div>
+
+                <div class="control-block">
+                    <div class="control-title">
+                        <span>역반응 유량 계수</span>
+                        <span id="label-slider-r">30%</span>
+                    </div>
+                    <input type="range" id="slider-r" min="0" max="100" value="30">
+                    <div class="control-description">B에서 A로 물을 돌려보내는 펌프의 직경을 조절하여 역반응 회수 속도를 제어합니다.</div>
+                </div>
+            </div>
+
+            <!-- 조작 액션 -->
+            <div class="actions-row">
+                <button class="btn-kakao-primary" id="btn-disturb">외력 가하기 (물 20L 주입)</button>
+                <button class="btn-kakao-outline" id="btn-reset">초기화</button>
+            </div>
+
+            <!-- 차트 패널 -->
+            <div class="k-card">
+                <div style="font-size: 13px; font-weight: bold; margin-bottom: 12px; color: var(--text-primary);">정반응(노란색) 및 역반응(어두운색) 실시간 유량 그래프</div>
+                <div class="chart-box">
+                    <canvas id="realtimeChart"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <!-- Chatroom Dashboard Section -->
+        <div class="chatroom-view">
+            <div class="chat-messages" id="chat-messages">
+                <div class="bubble-system">2026년 6월 10일 수요일</div>
+
+                <div class="chat-bubble-group">
+                    <div class="chat-avatar">🧪</div>
+                    <div class="chat-bubble-content">
+                        <div class="sender-name">화학 멘토</div>
+                        <div class="bubble-other">
+                            안녕하세요! 오늘 배울 개념은 <strong>'동적 평형 상태'</strong>입니다. <br><br>
+                            정반응과 역반응의 속도가 완전히 일치하여 겉보기에는 아무런 변화도 없는 신기한 상태죠!
+                        </div>
+                    </div>
+                </div>
+
+                <div class="chat-bubble-group">
+                    <div class="chat-avatar">🧪</div>
+                    <div class="chat-bubble-content">
+                        <div class="sender-name">화학 멘토</div>
+                        <div class="bubble-other">
+                            <strong>[미션 가이드]</strong><br>
+                            정반응 유량과 역반응 유량이 같아지도록 두 슬라이더 값을 조작해 수조의 물결 수위를 안정시켜 보세요! 평형을 맞춘 뒤 5초간 유지해야 미션이 성공합니다.
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 알림톡 템플릿 스타일 카나나 안내장 -->
+                <div class="notification-card">
+                    <div class="notification-header">
+                        <span>[미션 미션 진행 현황]</span>
+                        <span>실시간 감지 중</span>
+                    </div>
+                    <div style="font-size: 13px; font-weight: bold; margin-bottom: 4px;">정반응/역반응 유량 차이 최소화하기</div>
+                    <div style="font-size: 11px; color: var(--text-secondary);">수조 높이와 유량이 일정해지면 5초 동안 카운트가 오르며 게이지가 충전됩니다.</div>
+                    <div class="progress-outline">
+                        <div class="progress-fill" id="progress-fill"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Success Modal matching Kakao Dialog spec -->
+    <div class="dialog-overlay" id="success-dialog">
+        <div class="dialog-box">
+            <div class="dialog-title">미션 완료! 🎖️</div>
+            <div class="dialog-body">
+                수조 사이의 왕복 유입량이 완전히 균형을 이룬 <strong>동적 평형 상태</strong> 도달에 성공했습니다! <br>
+                물이 계속 흐르는 중에도 수위는 고정된 상태를 주의 깊게 학습해 보세요.
+            </div>
+            <button class="btn-kakao-primary" id="btn-close-dialog" style="width: 100%;">확인</button>
+        </div>
+    </div>
+
+    <script>
+        // 물리학 변수
+        let waterA = 80.0;
+        let waterB = 20.0;
+        let kF = 0.05;
+        let kR = 0.03;
+        let rateF = 0.0;
+        let rateR = 0.0;
+
+        let timeBuffer = [];
+        let dataF = [];
+        let dataR = [];
+
+        let equilibriumTimer = 0.0;
+        const TARGET_SECONDS = 5.0;
+        let isComplete = false;
+
+        // DOM
+        const elA = document.getElementById('water-a');
+        const elB = document.getElementById('water-b');
+        const textA = document.getElementById('text-a');
+        const textB = document.getElementById('text-b');
+        const elRateF = document.getElementById('rate-f');
+        const elRateR = document.getElementById('rate-r');
+
+        const sliderF = document.getElementById('slider-f');
+        const sliderR = document.getElementById('slider-r');
+        const labelSliderF = document.getElementById('label-slider-f');
+        const labelSliderR = document.getElementById('label-slider-r');
+
+        const dotForward = document.getElementById('dot-forward');
+        const dotReverse = document.getElementById('dot-reverse');
+
+        const progressFill = document.getElementById('progress-fill');
+        const chatMessages = document.getElementById('chat-messages');
+        const dialog = document.getElementById('success-dialog');
+
+        function updateSliders() {
+            kF = sliderF.value / 1000;
+            kR = sliderR.value / 1000;
+            labelSliderF.innerText = sliderF.value + '%';
+            labelSliderR.innerText = sliderR.value + '%';
+        }
+
+        sliderF.addEventListener('input', updateSliders);
+        sliderR.addEventListener('input', updateSliders);
+
+        // Chart 셋업
+        const canvas = document.getElementById('realtimeChart');
+        const ctx = canvas.getContext('2d');
+        function resize() {
+            canvas.width = canvas.parentElement.clientWidth;
+            canvas.height = canvas.parentElement.clientHeight;
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        function addChatMessage(sender, message, isMine = false) {
+            const group = document.createElement('div');
+            if (isMine) {
+                group.className = 'bubble-mine-wrapper';
+                group.innerHTML = `<div class="bubble-mine">${message}</div>`;
+            } else {
+                group.className = 'chat-bubble-group';
+                group.innerHTML = `
+                    <div class="chat-avatar">🧪</div>
+                    <div class="chat-bubble-content">
+                        <div class="sender-name">${sender}</div>
+                        <div class="bubble-other">${message}</div>
+                    </div>
+                `;
+            }
+            chatMessages.appendChild(group);
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+        }
+
+        function calculatePhysics() {
+            rateF = waterA * kF;
+            rateR = waterB * kR;
+
+            waterA = waterA - rateF + rateR;
+            waterB = waterB + rateF - rateR;
+
+            if (waterA < 0) waterA = 0;
+            if (waterB < 0) waterB = 0;
+
+            elA.style.height = waterA.toFixed(1) + '%';
+            elB.style.height = waterB.toFixed(1) + '%';
+            textA.innerText = waterA.toFixed(1) + '%';
+            textB.innerText = waterB.toFixed(1) + '%';
+
+            elRateF.innerText = rateF.toFixed(2);
+            elRateR.innerText = rateR.toFixed(2);
+
+            // 애니메이션 속도 연동
+            if (rateF > 0.02) {
+                dotForward.style.animationDuration = Math.max(0.3, 1.8 - rateF * 2) + 's';
+                dotForward.style.display = 'block';
+            } else {
+                dotForward.style.display = 'none';
+            }
+
+            if (rateR > 0.02) {
+                dotReverse.style.animationDuration = Math.max(0.3, 1.8 - rateR * 2) + 's';
+                dotReverse.style.display = 'block';
+            } else {
+                dotReverse.style.display = 'none';
+            }
+
+            // 미션 상태 평가
+            const diff = Math.abs(rateF - rateR);
+            const stable = diff < 0.05 && rateF > 0.1 && rateR > 0.1;
+
+            if (stable && !isComplete) {
+                equilibriumTimer += 0.05;
+                const pct = Math.min(100, (equilibriumTimer / TARGET_SECONDS) * 100);
+                progressFill.style.width = pct + '%';
+
+                if (equilibriumTimer >= TARGET_SECONDS) {
+                    isComplete = true;
+                    dialog.classList.add('active');
+                    addChatMessage("화학 멘토", "축하합니다! 완벽한 동적 평형을 유지하셨습니다. 평형 게이지 100% 충전 완료!");
+                }
+            } else if (!isComplete) {
+                equilibriumTimer = Math.max(0, equilibriumTimer - 0.08);
+                const pct = Math.min(100, (equilibriumTimer / TARGET_SECONDS) * 100);
+                progressFill.style.width = pct + '%';
+            }
+        }
+
+        function drawGraph() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            const pad = 24;
+            const w = canvas.width - pad * 2;
+            const h = canvas.height - pad * 2;
+
+            // 축
+            ctx.strokeStyle = 'var(--kakao-border)';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(pad, pad);
+            ctx.lineTo(pad, canvas.height - pad);
+            ctx.lineTo(canvas.width - pad, canvas.height - pad);
+            ctx.stroke();
+
+            if (dataF.length < 2) return;
+
+            function drawLine(points, color) {
+                ctx.strokeStyle = color;
+                ctx.lineWidth = 2.5;
+                ctx.beginPath();
+                const limit = Math.min(points.length, 50);
+                const start = points.length - limit;
+
+                for (let i = 0; i < limit; i++) {
+                    const val = points[start + i];
+                    const x = pad + (i / (limit - 1)) * w;
+                    const y = canvas.height - pad - (val / 5.0) * h;
+                    if (i === 0) ctx.moveTo(x, y);
+                    else ctx.lineTo(x, y);
+                }
+                ctx.stroke();
+            }
+
+            drawLine(dataF, '#fae100'); // 정반응: Kakao Yellow
+            drawLine(dataR, '#1e1e1e'); // 역반응: Kakao Base (Dark)
+        }
+
+        document.getElementById('btn-disturb').addEventListener('click', () => {
+            waterA = Math.min(100.0, waterA + 20.0);
+            waterB = Math.max(0, 100.0 - waterA);
+            addChatMessage("나", "수조 A에 추가로 물 20L를 주입하여 평형 상태에 외력을 가했습니다.", true);
+            addChatMessage("화학 멘토", "수조 A의 수량이 늘어 정반응 속도가 빨라집니다! 새로운 평형 상태를 찾아 물이 다시 대량으로 이동하는 르샤틀리에 원리를 관찰해 보세요.");
+        });
+
+        document.getElementById('btn-reset').addEventListener('click', () => {
+            waterA = 80;
+            waterB = 20;
+            sliderF.value = 50;
+            sliderR.value = 30;
+            updateSliders();
+            dataF = [];
+            dataR = [];
+            isComplete = false;
+            equilibriumTimer = 0;
+            progressFill.style.width = '0%';
+            dialog.classList.remove('active');
+            addChatMessage("나", "실험실의 모든 장비를 초기 상태로 되돌렸습니다.", true);
+        });
+
+        document.getElementById('btn-close-dialog').addEventListener('click', () => {
+            dialog.classList.remove('active');
+        });
+
+        function animate() {
+            calculatePhysics();
+            dataF.push(rateF);
+            dataR.push(rateR);
+            if (dataF.length > 150) {
+                dataF.shift();
+                dataR.shift();
+            }
+            drawGraph();
+            setTimeout(animate, 50);
+        }
+
+        updateSliders();
+        animate();
+    </script>
+</body>
+</html>
